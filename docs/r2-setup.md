@@ -28,7 +28,7 @@ Settings → CORS Policy → Edit，貼上：
 ]
 ```
 
-- 上面是正式 bucket `street12-photos` 的設定（已套用）；dev bucket `street12-photos-dev` 只放 `http://localhost:3000`
+- 上面是正式 bucket `street12-photos` 的設定（已套用）；dev bucket `street12-photos-dev` 只放本機 dev server 的網址 `http://localhost:3030`（port 改過，bucket 上還是舊的 `http://localhost:3000` 的話，本機上傳會被 CORS 擋掉）
 - R2 的 `AllowedOrigins` 不支援 `https://*.vercel.app` 這種部分萬用字元。Preview 部署如果要測上傳，需要把那個 preview 網址加進去，或讓 preview 用 dev bucket
 
 ## Object lifecycle rules（備援）

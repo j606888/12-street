@@ -30,6 +30,16 @@ export function photoKey(orderId: string, photoId: string) {
   return `photos/${orderId}/${photoId}.jpg`;
 }
 
+/** The small preview stored next to a photo; lives under the same `photos/<order>/` prefix. */
+export function thumbKeyFor(r2Key: string) {
+  return r2Key.replace(/\/([^/]+)$/, "/thumbs/$1");
+}
+
+/** The photos' keys plus their previews', for deleting both together. */
+export function withThumbs(r2Keys: string[]) {
+  return [...r2Keys, ...r2Keys.map(thumbKeyFor)];
+}
+
 export function transferProofKey(
   orderId: string,
   fileId: string,

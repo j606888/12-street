@@ -26,8 +26,11 @@ import {
   deleteObjects,
   headObjectSize,
   photoKey,
+  presignGet,
   presignPut,
+  thumbKeyFor,
   transferProofKey,
+  withThumbs,
 } from "@/lib/r2";
 import {
   confirmPhotosInput,
@@ -162,15 +165,17 @@ export async function deleteGroup(input: unknown): Promise<Result> {
     .where(eq(photos.groupId, group.id))
     .returning({ r2Key: photos.r2Key });
   await db.delete(orderGroups).where(eq(orderGroups.id, group.id));
-  await deleteObjects(rows.map((r) => r.r2Key));
+  await deleteObjects(withThumbs(rows.map((r) => r.r2Key)));
   return { ok: true };
 }
 
 // ---- Photos: browser PUTs straight to R2 with a presigned URL ----
 
-export async function registerPhotos(
-  input: unknown,
-): Promise<Result<{ uploads: { photoId: string; uploadUrl: string }[] }>> {
+export async function registerPhotos(input: unknown): Promise<
+  Result<{
+    uploads: { photoId: string; uploadUrl: string; thumbUploadUrl: string }[];
+  }>
+> {
   const owner = await getOwner();
   const { data, error } = parse(registerPhotosInput, input);
   if (!data) return { ok: false, error };
@@ -214,6 +219,7 @@ export async function registerPhotos(
     rows.map(async (r) => ({
       photoId: r.id,
       uploadUrl: await presignPut(r.r2Key, "image/jpeg"),
+      thumbUploadUrl: await presignPut(thumbKeyFor(r.r2Key), "image/jpeg"),
     })),
   );
   return { ok: true, uploads };
@@ -222,7 +228,7 @@ export async function registerPhotos(
 /** Fresh upload URL for a photo that failed or whose URL expired. */
 export async function getUploadUrl(
   input: unknown,
-): Promise<Result<{ uploadUrl: string }>> {
+): Promise<Result<{ uploadUrl: string; thumbUploadUrl: string }>> {
   const { data, error } = parse(photoIdInput, input);
   if (!data) return { ok: false, error };
   const rows = await ownedPhotos([data.photoId]);
@@ -230,7 +236,11 @@ export async function getUploadUrl(
   if (!photo) return NO_DRAFT;
   if (photo.status !== "pending")
     return { ok: false, error: "這張照片已上傳完成" };
-  return { ok: true, uploadUrl: await presignPut(photo.r2Key, "image/jpeg") };
+  return {
+    ok: true,
+    uploadUrl: await presignPut(photo.r2Key, "image/jpeg"),
+    thumbUploadUrl: await presignPut(thumbKeyFor(photo.r2Key), "image/jpeg"),
+  };
 }
 
 /** Marks photos uploaded only after verifying the object really is in R2 with the declared size. */
@@ -268,6 +278,74 @@ export async function confirmPhotos(
   };
 }
 
+/**
+ * Settles photos left pending by a page that reloaded mid-upload: the ones
+ * whose file did reach R2 are confirmed, the rest are dropped so they can't
+ * block the order. The customer adds the dropped ones again.
+ */
+export async function recoverPhotos(
+  input: unknown,
+): Promise<
+  Result<{
+    recovered: { photoId: string; thumbUrl: string }[];
+    dropped: string[];
+  }>
+> {
+  const { data, error } = parse(confirmPhotosInput, input);
+  if (!data) return { ok: false, error };
+  const rows = await ownedPhotos(data.photoIds);
+  if (!rows) return NO_DRAFT;
+
+  const checked = await Promise.all(
+    rows.map(async (p) => ({
+      photo: p,
+      arrived:
+        p.status === "uploaded" ||
+        (await headObjectSize(p.r2Key)) === p.sizeBytes,
+    })),
+  );
+  const arrived = checked.filter((c) => c.arrived).map((c) => c.photo);
+  const lost = checked.filter((c) => !c.arrived).map((c) => c.photo);
+  if (arrived.length) {
+    await db
+      .update(photos)
+      .set({ status: "uploaded" })
+      .where(
+        and(
+          inArray(
+            photos.id,
+            arrived.map((p) => p.id),
+          ),
+          eq(photos.status, "pending"),
+        ),
+      );
+  }
+  if (lost.length) {
+    await db.delete(photos).where(
+      and(
+        inArray(
+          photos.id,
+          lost.map((p) => p.id),
+        ),
+        eq(photos.status, "pending"),
+      ),
+    );
+    await deleteObjects(withThumbs(lost.map((p) => p.r2Key)));
+  }
+  const recoveredIds = new Set(arrived.map((p) => p.id));
+  return {
+    ok: true,
+    recovered: await Promise.all(
+      arrived.map(async (p) => ({
+        photoId: p.id,
+        thumbUrl: await presignGet(thumbKeyFor(p.r2Key)),
+      })),
+    ),
+    // Ids the draft no longer has count as dropped too
+    dropped: data.photoIds.filter((id) => !recoveredIds.has(id)),
+  };
+}
+
 export async function deletePhoto(input: unknown): Promise<Result> {
   const { data, error } = parse(photoIdInput, input);
   if (!data) return { ok: false, error };
@@ -275,7 +353,7 @@ export async function deletePhoto(input: unknown): Promise<Result> {
   const photo = rows?.[0];
   if (!photo) return NO_DRAFT;
   await db.delete(photos).where(eq(photos.id, photo.id));
-  await deleteObjects([photo.r2Key]);
+  await deleteObjects(withThumbs([photo.r2Key]));
   return { ok: true };
 }
 
@@ -288,7 +366,7 @@ export async function clearDraft(): Promise<Result> {
     .where(eq(photos.orderId, draftId))
     .returning({ r2Key: photos.r2Key });
   await db.delete(orderGroups).where(eq(orderGroups.orderId, draftId));
-  await deleteObjects(rows.map((r) => r.r2Key));
+  await deleteObjects(withThumbs(rows.map((r) => r.r2Key)));
   return { ok: true };
 }
 

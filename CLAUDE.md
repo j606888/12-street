@@ -51,6 +51,8 @@ pnpm db:seed             # 尺寸、價格、周邊商品、管理員
 - 寫入一律走 Server Actions，輸入用 Zod 驗證；每個 action 一開始就檢查身分與資料擁有權（admin action 檢查 role）。`proxy.ts` 的檢查只是第一道防線，不能取代 action 內的檢查
 - 照片和轉帳截圖**絕不經過** Vercel Function（4.5 MB 上限）：上傳用 presigned PUT 直接傳到 R2，下載／ZIP 打包用 presigned GET 在瀏覽器處理
 - R2 只存 JPG：客人可傳 JPG／HEIC／PNG／WebP，非 JPG 在瀏覽器轉成 JPG（`convert-photo.ts`，HEIC 解不了才載入 `heic-to`）再上傳；重複判斷用瀏覽器對上傳檔算出的 SHA-256
+- 照片格只顯示小縮圖（瀏覽器縮成寬 480 的 JPG，另外上傳到 `photos/<訂單>/thumbs/`），**不可以拿原圖當預覽**：手機一次解開幾張原圖就會被系統砍掉重載。轉檔、做縮圖、算 SHA-256 都是一次一張；刪照片時用 `withThumbs()` 連縮圖一起刪
+- 頁面重載時還沒傳完的照片由 `recoverPhotos` 處理：已到 R2 的補確認，其餘刪掉並提示客人再加一次
 - 金額一律用整數（新台幣元），下單時把單價快照到訂單上，不能回頭查目前價格
 - 時間存 UTC（`timestamptz`），顯示時轉 `Asia/Taipei`
 - UI 文字一律用繁體中文（台灣用語）；程式碼、變數名稱、commit message 用英文

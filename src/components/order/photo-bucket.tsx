@@ -74,6 +74,7 @@ export function PhotoBucket({
   const done = entries.filter((e) => e.status === "uploaded").length;
   const failed = entries.filter((e) => e.status === "failed").length;
   const missing = entries.filter((e) => e.status === "missing").length;
+  const lost = uploader.lost[bucket] ?? 0;
   const converting = entries.filter(
     (e) => e.status === "convertQueued" || e.status === "converting",
   ).length;
@@ -145,6 +146,15 @@ export function PhotoBucket({
             ))}
           </ul>
         </div>
+      )}
+
+      {lost > 0 && (
+        <p
+          role="alert"
+          className="rounded-[14px] bg-orange-50 p-3.5 text-base text-orange-900"
+        >
+          上次有 {lost} 張照片沒傳完，已經先拿掉了，請再加一次。
+        </p>
       )}
 
       {missing > 0 && (
@@ -243,7 +253,11 @@ export function PhotoBucket({
               className="border-line bg-card grid content-start overflow-hidden rounded-2xl border"
             >
               <div className="relative">
-                <Thumb entry={e} className="aspect-[3/2] w-full" />
+                <Thumb
+                  entry={e}
+                  className="aspect-[3/2] w-full"
+                  onError={() => uploader.clearPreview(e.localId)}
+                />
                 <RemoveButton
                   fileName={e.fileName}
                   onClick={() => void uploader.remove(e.localId)}
@@ -389,7 +403,11 @@ export function PhotoBucket({
           </li>
           {entries.map((e) => (
             <li key={e.localId} className="relative">
-              <Thumb entry={e} className="aspect-square w-full rounded-xl" />
+              <Thumb
+                entry={e}
+                className="aspect-square w-full rounded-xl"
+                onError={() => uploader.clearPreview(e.localId)}
+              />
               <RemoveButton
                 fileName={e.fileName}
                 onClick={() => void uploader.remove(e.localId)}
@@ -481,15 +499,27 @@ export function RemoveAll({
   );
 }
 
-function Thumb({ entry: e, className }: { entry: Entry; className: string }) {
+function Thumb({
+  entry: e,
+  className,
+  onError,
+}: {
+  entry: Entry;
+  className: string;
+  /** The preview didn't load: the caller drops it so the file name shows. */
+  onError: () => void;
+}) {
   return (
     <div className={`bg-subtle overflow-hidden ${className}`}>
       {e.previewUrl ? (
-        // Local blob: / presigned R2 URLs; next/image can't optimize either
+        // Small previews (local blob: / presigned R2 URLs), never the originals
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={e.previewUrl}
           alt={e.fileName}
+          loading="lazy"
+          decoding="async"
+          onError={onError}
           className="h-full w-full object-cover"
         />
       ) : (

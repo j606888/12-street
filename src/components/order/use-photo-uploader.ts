@@ -8,6 +8,7 @@ import {
   deleteGroup,
   deletePhoto,
   getUploadUrl,
+  recoverPhotos,
   registerPhotos,
   savePhotoOptions,
   updateGroup,
@@ -16,6 +17,7 @@ import type { DraftView } from "@/lib/draft";
 import {
   checkPhotoFile,
   createLimiter,
+  makeThumbnail,
   putFile,
   sha256Hex,
   sniffPhoto,
@@ -25,9 +27,11 @@ import {
 import type { PhotoFormat } from "./convert-photo";
 
 const MAX_CONCURRENT_UPLOADS = 3;
-// Converting is memory-heavy (one full-size decode at a time); hashing is cheap
-const convertSlot = createLimiter(1);
-const hashSlot = createLimiter(2);
+// Phones kill the page when it holds too much at once, so the heavy steps run
+// one photo at a time: a full-size decode (converting, making the preview) is
+// ~100 MB, and hashing reads the whole file (up to 50 MB) into memory
+const decodeSlot = createLimiter(1);
+const hashSlot = createLimiter(1);
 export const CUSTOM_BUCKET = "custom";
 export const ID_PHOTO_BUCKET = "id_photo";
 
@@ -38,10 +42,10 @@ export type EntryStatus =
   | "registering" // asking the server for a presigned URL
   | "queued"
   | "uploading"
-  | "confirming" // server is verifying the object in R2
+  | "confirming" // server is verifying the object in R2 (also: settling photos left pending by a reload)
   | "uploaded"
   | "failed"
-  | "missing"; // pending on the server but the file is gone (page reloaded mid-upload)
+  | "missing"; // pending on the server, the file is gone (page reloaded mid-upload) and settling it failed
 
 export type Entry = {
   localId: string;
@@ -58,8 +62,12 @@ export type Entry = {
   progress: number;
   error?: string;
   file?: File;
+  /** Small JPEG preview made in the browser; uploaded next to the photo. */
+  thumb?: Blob;
+  /** The preview's blob: URL, or its presigned R2 URL after a reload. Never the original. */
   previewUrl?: string;
   uploadUrl?: string;
+  thumbUploadUrl?: string;
 };
 
 export type Group = {
@@ -97,7 +105,8 @@ function entriesFromDraft(draft: DraftView | null): {
       quantity: p.quantity,
       laminateQuantity: Math.min(p.laminateQuantity, p.quantity),
       removeBackground: p.removeBackground,
-      status: p.status === "uploaded" ? "uploaded" : "missing",
+      // Pending rows are settled right after mount (see the recovery effect)
+      status: p.status === "uploaded" ? "uploaded" : "confirming",
       progress: p.status === "uploaded" ? 1 : 0,
       previewUrl: p.thumbUrl ?? undefined,
       productId: p.productId ?? undefined,
@@ -128,6 +137,8 @@ export function usePhotoUploader(
   const [groups, setGroups] = useState<Group[]>(initial.groups);
   const [entries, setEntries] = useState<Entry[]>(initial.entries);
   const [notices, setNotices] = useState<Notice[]>([]);
+  // bucket → photos dropped because a reload cut their upload short
+  const [lost, setLost] = useState<Record<string, number>>({});
 
   // Mirrors for async callbacks that must see the latest state
   const entriesRef = useRef(entries);
@@ -201,6 +212,68 @@ export function usePhotoUploader(
     }
   }, [patchByPhotoId]);
 
+  // ---- Recovery: settle photos a reload left half-uploaded ----
+  // Phones reload the page on their own (out of memory, app switched away).
+  // Whatever did reach R2 is kept; the rest is dropped and the customer is
+  // told to add those again, instead of leaving rows that block the order.
+  const recoveryStarted = useRef(false);
+  useEffect(() => {
+    if (recoveryStarted.current) return;
+    recoveryStarted.current = true;
+    const pending = initial.entries.filter(
+      (e) => e.status === "confirming" && e.photoId,
+    );
+    void (async () => {
+      for (let i = 0; i < pending.length; i += 100) {
+        const batch = pending.slice(i, i + 100);
+        const ids = new Set(batch.map((e) => e.photoId!));
+        const res = await recoverPhotos({ photoIds: [...ids] }).catch(
+          () => null,
+        );
+        if (!res?.ok) {
+          // Couldn't ask the server: leave them for the customer to re-pick or remove
+          setEntries((list) =>
+            list.map((e) =>
+              e.photoId && ids.has(e.photoId) && e.status === "confirming"
+                ? { ...e, status: "missing" }
+                : e,
+            ),
+          );
+          continue;
+        }
+        const thumbs = new Map(
+          res.recovered.map((r) => [r.photoId, r.thumbUrl]),
+        );
+        const dropped = new Set(res.dropped);
+        setEntries((list) =>
+          list
+            .filter((e) => !(e.photoId && dropped.has(e.photoId)))
+            .map((e) =>
+              e.photoId && thumbs.has(e.photoId)
+                ? {
+                    ...e,
+                    status: "uploaded",
+                    progress: 1,
+                    previewUrl: thumbs.get(e.photoId),
+                  }
+                : e,
+            ),
+        );
+        const counts: Record<string, number> = {};
+        for (const e of batch) {
+          if (dropped.has(e.photoId!))
+            counts[e.bucket] = (counts[e.bucket] ?? 0) + 1;
+        }
+        setLost((prev) => {
+          const next = { ...prev };
+          for (const [bucket, n] of Object.entries(counts))
+            next[bucket] = (next[bucket] ?? 0) + n;
+          return next;
+        });
+      }
+    })();
+  }, [initial]);
+
   // ---- Scheduler: keep up to MAX_CONCURRENT_UPLOADS XHRs running ----
   useEffect(() => {
     const free = MAX_CONCURRENT_UPLOADS - inFlight.current.size;
@@ -224,7 +297,16 @@ export function usePhotoUploader(
       inFlight.current.set(e.localId, abort);
       patch(e.localId, { status: "uploading", progress: 0, error: undefined });
       promise
-        .then(() => {
+        .then(async () => {
+          // The preview is a nicety: the photo counts as uploaded without it
+          if (e.thumb && e.thumbUploadUrl) {
+            await putFile(
+              e.thumbUploadUrl,
+              e.thumb,
+              "image/jpeg",
+              () => undefined,
+            ).promise.catch(() => undefined);
+          }
           patch(e.localId, { status: "confirming", progress: 1 });
           confirmQueue.current.push(e.photoId!);
           void flushConfirm();
@@ -353,6 +435,7 @@ export function usePhotoUploader(
     dirtyOptions.current.clear();
     setEntries([]);
     setNotices([]);
+    setLost({});
     setGroups([{ key: newLocalId(), printSizeId: defaultSizeId }]);
     // A group still being created would otherwise outlive the clear
     await Promise.allSettled(groupIdPromises.current.values());
@@ -397,6 +480,7 @@ export function usePhotoUploader(
           patch(current.localId, {
             photoId: u.photoId,
             uploadUrl: u.uploadUrl,
+            thumbUploadUrl: u.thumbUploadUrl,
             status: "queued",
           });
           // Changed before the row existed: save it now
@@ -451,9 +535,7 @@ export function usePhotoUploader(
             status: convert ? "convertQueued" : "hashing",
             progress: 0,
             file,
-            // Most browsers can't show HEIC; its preview comes from the converted JPEG
-            previewUrl:
-              format === "heic" ? undefined : URL.createObjectURL(file),
+            // No preview yet: it's made below, one photo at a time
           },
         });
       }
@@ -463,6 +545,12 @@ export function usePhotoUploader(
       ]);
       if (!accepted.length) return;
       setEntries((list) => [...list, ...accepted.map((a) => a.entry)]);
+      setLost((prev) => {
+        if (!(bucket in prev)) return prev;
+        const next = { ...prev };
+        delete next[bucket];
+        return next;
+      });
 
       // Each photo goes on to register (and upload) as soon as it's ready, so
       // uploads overlap with converting the rest instead of waiting for all of them
@@ -495,7 +583,7 @@ export function usePhotoUploader(
       }: (typeof accepted)[number]) => {
         let file = e.file!;
         if (format !== "jpeg") {
-          const converted = await convertSlot(async () => {
+          const converted = await decodeSlot(async () => {
             if (removed.current.has(e.localId)) return null;
             patch(e.localId, { status: "converting" });
             return toJpeg(file, format);
@@ -504,21 +592,28 @@ export function usePhotoUploader(
           if ("error" in converted) return drop(e, converted.error);
           file = converted;
         }
+        // The grid shows a small preview, never the original itself
+        const thumb =
+          (await decodeSlot(async () =>
+            removed.current.has(e.localId) ? null : makeThumbnail(file),
+          )) ?? undefined;
+        if (removed.current.has(e.localId)) return;
+        const previewUrl = thumb && URL.createObjectURL(thumb);
+        patch(e.localId, { thumb, previewUrl });
+
         const sha256 = await hashSlot(() => sha256Hex(file));
         if (removed.current.has(e.localId)) return;
 
-        let ready: Entry = { ...e, sha256 };
-        if (file !== e.file) {
-          // Converted: upload and preview the JPEG, not the original
-          if (e.previewUrl) URL.revokeObjectURL(e.previewUrl);
-          ready = {
-            ...ready,
-            file,
-            fileName: file.name,
-            size: file.size,
-            previewUrl: URL.createObjectURL(file),
-          };
-        }
+        // Converted photos upload (and are named after) the JPEG, not the original
+        const ready: Entry = {
+          ...e,
+          sha256,
+          file,
+          fileName: file.name,
+          size: file.size,
+          thumb,
+          previewUrl,
+        };
         // Same file as one left unfinished before a reload: resume that photo instead of adding a new one
         const missing = entriesRef.current.find(
           (x) =>
@@ -536,6 +631,7 @@ export function usePhotoUploader(
                   ? {
                       ...x,
                       file: ready.file,
+                      thumb: ready.thumb,
                       previewUrl: ready.previewUrl,
                       status: "registering",
                     }
@@ -548,7 +644,11 @@ export function usePhotoUploader(
           patch(
             missing.localId,
             res?.ok
-              ? { uploadUrl: res.uploadUrl, status: "queued" }
+              ? {
+                  uploadUrl: res.uploadUrl,
+                  thumbUploadUrl: res.thumbUploadUrl,
+                  status: "queued",
+                }
               : {
                   status: "failed",
                   error: res && !res.ok ? res.error : "連線失敗",
@@ -561,7 +661,6 @@ export function usePhotoUploader(
           file: ready.file,
           fileName: ready.fileName,
           size: ready.size,
-          previewUrl: ready.previewUrl,
         });
         toRegister.push(ready);
         await flushRegister();
@@ -580,7 +679,11 @@ export function usePhotoUploader(
       patch(localId, { status: "registering", error: undefined });
       const res = await getUploadUrl({ photoId: e.photoId }).catch(() => null);
       if (res?.ok) {
-        patch(localId, { uploadUrl: res.uploadUrl, status: "queued" });
+        patch(localId, {
+          uploadUrl: res.uploadUrl,
+          thumbUploadUrl: res.thumbUploadUrl,
+          status: "queued",
+        });
       } else if (res && !res.ok && res.error === "這張照片已上傳完成") {
         patch(localId, { status: "uploaded", progress: 1, error: undefined });
       } else {
@@ -657,10 +760,19 @@ export function usePhotoUploader(
     setNotices((ns) => ns.filter((n) => n.bucket !== bucket));
   }, []);
 
+  const dismissLost = useCallback(() => setLost({}), []);
+
+  /** A preview that failed to load (e.g. a photo uploaded before previews existed): show the name instead. */
+  const clearPreview = useCallback(
+    (localId: string) => patch(localId, { previewUrl: undefined }),
+    [patch],
+  );
+
   return {
     groups,
     entries,
     notices,
+    lost,
     addGroup,
     updateGroupOptions,
     removeGroup,
@@ -673,6 +785,8 @@ export function usePhotoUploader(
     setIdPhotoSet,
     setRemoveBackground,
     dismissNotices,
+    dismissLost,
+    clearPreview,
   };
 }
 

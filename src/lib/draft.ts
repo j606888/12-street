@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { and, asc, desc, eq, isNull, ne } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { db } from "@/lib/db";
-import { presignGet } from "@/lib/r2";
+import { presignGet, thumbKeyFor } from "@/lib/r2";
 import { getSession } from "@/lib/session";
 import {
   orderGroups,
@@ -161,7 +161,11 @@ export async function loadDraft(orderId: string): Promise<DraftView> {
         quantity: p.quantity,
         laminateQuantity: p.laminateQuantity,
         status: p.status as "pending" | "uploaded",
-        thumbUrl: p.status === "uploaded" ? await presignGet(p.r2Key) : null,
+        // The small preview, never the original: a grid of originals crashes phones
+        thumbUrl:
+          p.status === "uploaded"
+            ? await presignGet(thumbKeyFor(p.r2Key))
+            : null,
         productId: p.productId,
         removeBackground: p.removeBackground,
       },

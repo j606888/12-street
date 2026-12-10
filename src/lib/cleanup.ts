@@ -11,7 +11,7 @@ import {
   notExists,
 } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { deleteObjects, listKeys } from "@/lib/r2";
+import { deleteObjects, listKeys, withThumbs } from "@/lib/r2";
 import { cutoff, LOOKUP_FAILURE_TTL_MS, RETENTION_MS } from "@/lib/retention";
 import { lookupFailures, orders, photos } from "@/db/schema";
 
@@ -25,7 +25,9 @@ export async function purgePhotoRows(
   rows: { id: string; r2Key: string }[],
 ): Promise<number> {
   if (!rows.length) return 0;
-  const failed = new Set(await deleteObjects(rows.map((r) => r.r2Key)));
+  const failed = new Set(
+    await deleteObjects(withThumbs(rows.map((r) => r.r2Key))),
+  );
   const done = rows.filter((r) => !failed.has(r.r2Key)).map((r) => r.id);
   if (done.length) {
     await db

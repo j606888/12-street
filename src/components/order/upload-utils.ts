@@ -104,3 +104,47 @@ export function createLimiter(limit: number) {
     }
   };
 }
+
+const THUMB_WIDTH = 480;
+
+/**
+ * A small JPEG preview of a photo. The grid shows these instead of the
+ * originals: a phone decodes every visible original in full (~100 MB each)
+ * and the browser gets killed after a handful. Run one at a time.
+ * Returns null when the browser can't decode the file.
+ */
+export async function makeThumbnail(file: Blob): Promise<Blob | null> {
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file, {
+      resizeWidth: THUMB_WIDTH,
+      resizeQuality: "medium",
+    });
+  } catch {
+    try {
+      bitmap = await createImageBitmap(file); // no resize options: scale on the canvas
+    } catch {
+      return null;
+    }
+  }
+  const canvas = document.createElement("canvas");
+  try {
+    const scale = Math.min(1, THUMB_WIDTH / bitmap.width);
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", 0.8),
+    );
+  } catch {
+    return null;
+  } finally {
+    // Free the pixel buffers right away; iOS kills tabs that hold too many
+    canvas.width = canvas.height = 0;
+    bitmap.close();
+  }
+}

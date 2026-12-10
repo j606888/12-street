@@ -110,6 +110,7 @@ export function OrderForm({
   );
   const uploader = usePhotoUploader(draft, catalog.sizes[0]?.id ?? 0);
   const { groups, entries, notices } = uploader;
+  const lostPhotos = Object.values(uploader.lost).reduce((n, c) => n + c, 0);
 
   // The size list doubles as the overview, so a resumed draft starts there too
   const [view, setView] = useState<View>({ kind: "pick" });
@@ -442,6 +443,25 @@ export function OrderForm({
               </p>
             )}
           </div>
+
+          {lostPhotos > 0 && (
+            <div
+              role="alert"
+              className="flex items-start justify-between gap-2 rounded-[14px] bg-orange-50 p-3.5 text-base text-orange-900"
+            >
+              <p>
+                上次有 {lostPhotos}{" "}
+                張照片沒傳完，已經先拿掉了。請點原本的項目，把那幾張再加一次。
+              </p>
+              <button
+                type="button"
+                onClick={uploader.dismissLost}
+                className="-my-2 min-h-11 shrink-0 px-1 text-[15px] underline"
+              >
+                關閉
+              </button>
+            </div>
+          )}
 
           <section className="grid gap-2.5">
             {hasContent && <h2 className={h2Class}>再洗別的尺寸</h2>}
@@ -1308,6 +1328,23 @@ type OrderLine = {
   view: View;
 };
 
+/** A 44px preview in an order row; leaves no broken-image icon if it can't load. */
+function LineThumb({ src }: { src: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      onError={() => setFailed(true)}
+      className="border-card bg-subtle size-11 shrink-0 rounded-lg border-2 object-cover not-first:-ml-6.5"
+    />
+  );
+}
+
 /** One row of the order: stacked thumbnails, what it is, and its amount. */
 function OrderLineRow({
   line,
@@ -1327,13 +1364,7 @@ function OrderLineRow({
       {/* Up to three 44px thumbnails overlapping to fit 80px, clear of the text */}
       <span className="flex w-20 shrink-0">
         {thumbs.map((p) => (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            key={p.localId}
-            src={p.previewUrl}
-            alt=""
-            className="border-card bg-subtle size-11 shrink-0 rounded-lg border-2 object-cover not-first:-ml-6.5"
-          />
+          <LineThumb key={p.localId} src={p.previewUrl!} />
         ))}
       </span>
       <span className="min-w-0 flex-1">
