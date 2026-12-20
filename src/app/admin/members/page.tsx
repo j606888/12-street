@@ -144,7 +144,7 @@ async function Members({
                   >
                     <td className={`${td} align-middle`}>
                       <div className="flex items-center gap-2.5">
-                        <Avatar id={m.id} name={m.name} />
+                        <Avatar id={m.id} name={m.name} image={m.image} />
                         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                           <Link
                             href={`/admin/members/${m.id}`}

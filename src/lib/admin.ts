@@ -184,8 +184,9 @@ export async function listOrders(filter: OrderFilter) {
 
   const [rows, [{ total }]] = await Promise.all([
     db
-      .select(orderListColumns)
+      .select({ ...orderListColumns, userImage: user.image })
       .from(orders)
+      .leftJoin(user, eq(user.id, orders.userId))
       .where(where)
       .orderBy(desc(orders.submittedAt))
       .limit(PAGE_SIZE)
@@ -371,6 +372,7 @@ export async function getMember(userId: string) {
       phone: user.phone,
       role: user.role,
       allowCash: user.allowCash,
+      image: user.image,
       createdAt: user.createdAt,
       orderCount: count(orders.id),
       lastOrderAt: max(orders.submittedAt),
@@ -421,6 +423,7 @@ export async function listMembers(filter: MemberFilter) {
         name: user.name,
         phone: user.phone,
         role: user.role,
+        image: user.image,
         createdAt: user.createdAt,
         orderCount: count(orders.id),
         lastOrderAt: max(orders.submittedAt),

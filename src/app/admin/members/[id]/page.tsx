@@ -58,7 +58,12 @@ async function AdminMember({
   return (
     <>
       <header className="flex flex-wrap items-center gap-3.5">
-        <Avatar id={member.id} name={member.name} className="size-12 text-lg" />
+        <Avatar
+          id={member.id}
+          name={member.name}
+          image={member.image}
+          className="size-12 text-lg"
+        />
         <div className="grid min-w-60 flex-1 gap-0.5">
           <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold tracking-tight">
             {member.name}

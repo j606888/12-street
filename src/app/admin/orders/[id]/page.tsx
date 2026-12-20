@@ -19,7 +19,7 @@ import {
   PaymentStatusBadge,
   QuotePill,
 } from "@/components/admin/status-badges";
-import { btn, Card } from "@/components/admin/ui";
+import { Avatar, btn, Card } from "@/components/admin/ui";
 import { ZipDownloadButton } from "@/components/admin/zip-download-button";
 import {
   ArrowLeftIcon,
@@ -131,7 +131,7 @@ async function AdminOrder({
   const [row] = await db
     .select({
       order: orders,
-      member: { id: user.id, name: user.name },
+      member: { id: user.id, name: user.name, image: user.image },
       paidByName: paidBy.name,
       quoted: orderHasQuote,
     })
@@ -332,9 +332,12 @@ async function AdminOrder({
           <Card title="客人">
             <div className="grid gap-3.5 px-5 py-4">
               <div className="flex items-center gap-3">
-                <span className="bg-ok-bg text-ok-fg grid size-10 shrink-0 place-items-center rounded-full font-semibold">
-                  {order.contactName?.slice(0, 1)}
-                </span>
+                <Avatar
+                  id={member?.id ?? order.id}
+                  name={order.contactName ?? ""}
+                  image={member?.image}
+                  className="size-10"
+                />
                 <div className="grid min-w-0 flex-1 gap-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="mr-0.5 font-semibold">

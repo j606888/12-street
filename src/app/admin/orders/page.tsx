@@ -16,6 +16,7 @@ import {
   btn,
   Card,
   EmptyState,
+  Avatar,
   field,
   PageHeader,
   td,
@@ -211,19 +212,29 @@ async function Orders({
                       </div>
                     </td>
                     <td className={td}>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="mr-0.5 font-medium">
-                          {o.contactName}
-                        </span>
-                        {!o.userId && (
-                          <span className="border-admin-line text-ink-3 rounded border px-1.5 text-[11px]">
-                            訪客
-                          </span>
-                        )}
-                        <TagList tags={o.tags} />
-                      </div>
-                      <div className="font-admin-mono text-ink-4 mt-0.5 text-xs">
-                        {o.contactPhone}
+                      <div className="flex items-start gap-2.5">
+                        <Avatar
+                          id={o.userId ?? o.id}
+                          name={o.contactName ?? ""}
+                          image={o.userImage}
+                          className="mt-0.5 size-8 text-[13px]"
+                        />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="mr-0.5 font-medium">
+                              {o.contactName}
+                            </span>
+                            {!o.userId && (
+                              <span className="border-admin-line text-ink-3 rounded border px-1.5 text-[11px]">
+                                訪客
+                              </span>
+                            )}
+                            <TagList tags={o.tags} />
+                          </div>
+                          <div className="font-admin-mono text-ink-4 mt-0.5 text-xs">
+                            {o.contactPhone}
+                          </div>
+                        </div>
                       </div>
                     </td>
                     <td className={`${td} text-ink-2 max-w-64`}>{o.summary}</td>

@@ -77,6 +77,14 @@ export const td = "px-2 py-3 align-top first:pl-5 last:pr-5";
 export const PILL =
   "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium";
 
+/** LINE serves a 200px version of a profile picture at `/large`. */
+function lineAvatarUrl(url: string) {
+  return url.startsWith("https://profile.line-scdn.net/") &&
+    !/\/(large|small)$/.test(url)
+    ? `${url}/large`
+    : url;
+}
+
 const AVATAR_TONES = [
   "bg-ok-bg text-ok-fg",
   "bg-info-bg text-info-fg",
@@ -85,14 +93,20 @@ const AVATAR_TONES = [
   "bg-danger-bg text-danger-fg",
 ];
 
-/** First letter of the member's name; same member, same colour. */
+/**
+ * The member's LINE profile picture over the first letter of their name (same
+ * member, same colour). The letter shows for guests, members without a picture,
+ * and when LINE no longer serves the saved URL.
+ */
 export function Avatar({
   id,
   name,
+  image,
   className = "size-8 text-[13px]",
 }: {
   id: string;
   name: string;
+  image?: string | null;
   className?: string;
 }) {
   let h = 0;
@@ -100,9 +114,20 @@ export function Avatar({
   const tone = AVATAR_TONES[Math.abs(h) % AVATAR_TONES.length];
   return (
     <span
-      className={`grid shrink-0 place-items-center rounded-full font-semibold ${tone} ${className}`}
+      className={`relative grid shrink-0 place-items-center overflow-hidden rounded-full font-semibold ${tone} ${className}`}
     >
       {name.slice(0, 1)}
+      {image && (
+        // LINE's CDN, straight to the browser; empty alt so a dead URL shows nothing
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={lineAvatarUrl(image)}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 size-full object-cover"
+        />
+      )}
     </span>
   );
 }
