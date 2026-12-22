@@ -49,7 +49,12 @@ test("guest places an order and looks it up from a fresh browser", async ({
 }) => {
   await startOrderWithPhotos(page, FIXTURES);
   await trackDraftCookie(page.context());
-  await page.getByRole("button", { name: "下一步" }).click();
+  await page.getByRole("button", { name: "這個尺寸選好了" }).click();
+  await page
+    .getByRole("button", { name: "選好了，去結帳" })
+    .filter({ visible: true })
+    .first()
+    .click();
 
   await page.getByLabel(/姓名/).fill("[E2E] 訪客");
   await page.getByLabel(/手機/).fill(PHONE);

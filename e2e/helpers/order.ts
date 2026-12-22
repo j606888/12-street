@@ -20,12 +20,12 @@ export async function startOrderWithPhotos(page: Page, files: string[]) {
   ).toBeVisible();
   // The group's file input (hidden)
   await page
-    .locator('input[type="file"][accept*="jpeg"]')
+    .locator('input[type="file"][accept^="image/*"]')
     .first()
     .setInputFiles(files);
   // The counter reads "已上傳 x／n" while uploading and "共 n 張" once all are done
   await expect(
-    page.getByRole("heading", { name: `已選 ${files.length} 張照片` }),
+    page.getByRole("heading", { name: `已放 ${files.length} 張照片` }),
   ).toBeVisible();
   // The bottom bar also reads "共 n 張", so wait on the bucket's own counter
   await expect(page.getByText(/已上傳 \d+／\d+/)).toHaveCount(0);
