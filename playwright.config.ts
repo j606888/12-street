@@ -23,7 +23,11 @@ export default defineConfig({
   projects: [
     {
       name: "desktop",
-      testMatch: ["**/desktop.e2e.ts", "**/id-photos.e2e.ts"],
+      testMatch: [
+        "**/desktop.e2e.ts",
+        "**/id-photos.e2e.ts",
+        "**/login.e2e.ts",
+      ],
       use: { ...devices["Desktop Chrome"] },
     },
     {

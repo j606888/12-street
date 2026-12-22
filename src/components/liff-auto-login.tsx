@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import { safeNextPath } from "@/lib/next-path";
 
 const LIFF_ID = process.env.NEXT_PUBLIC_LIFF_ID;
 
@@ -60,10 +61,7 @@ export function LiffAutoLogin() {
 
       if (location.pathname === "/login") {
         const next = new URLSearchParams(location.search).get("next");
-        // Only allow same-site relative redirects
-        router.replace(
-          next?.startsWith("/") && !next.startsWith("//") ? next : "/",
-        );
+        router.replace(safeNextPath(next));
       } else {
         router.refresh();
       }

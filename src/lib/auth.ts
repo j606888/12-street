@@ -43,6 +43,9 @@ export const auth = betterAuth({
       },
     },
   },
+  // Login errors that lost their errorCallbackURL (e.g. an expired login). The
+  // default error page redirects to /, which drops the error on the way
+  onAPIError: { errorURL: "/login" },
   plugins: [nextCookies()],
 });
 
