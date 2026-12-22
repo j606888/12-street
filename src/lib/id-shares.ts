@@ -39,8 +39,9 @@ export function newShareToken() {
   return Array.from({ length: 12 }, () => ALPHABET[randomInt(62)]).join("");
 }
 
+/** Tapped in a LINE chat it opens in the phone's own browser; see `proxy.ts`. */
 export function shareUrl(token: string) {
-  return `${process.env.BETTER_AUTH_URL ?? ""}/p/${token}`;
+  return `${process.env.BETTER_AUTH_URL ?? ""}/p/${token}?openExternalBrowser=1`;
 }
 
 function tabCondition(tab: ShareTab, now: Date): SQL | undefined {

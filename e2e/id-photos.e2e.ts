@@ -37,7 +37,16 @@ test("shop shares ID photos, customer agrees and downloads, shop deletes", async
     await page.waitForURL(/\/admin\/id-photos\/[0-9a-f-]{36}\?created=1/);
     await expect(page.getByText("建立好了。")).toBeVisible();
     const url = await page.getByLabel("給客人的網址").inputValue();
-    expect(url).toMatch(/\/p\/[A-Za-z0-9]{12}$/);
+    expect(url).toMatch(/\/p\/[A-Za-z0-9]{12}\?openExternalBrowser=1$/);
+
+    // Links copied before the parameter existed: LINE's browser is sent on
+    const old = url.replace(/\?.*/, "");
+    const fromLine = await phone.request.get(old, {
+      headers: { "user-agent": "Mozilla/5.0 (Linux; Android 15) Line/15.0.0" },
+      maxRedirects: 0,
+    });
+    expect(fromLine.status()).toBe(307);
+    expect(fromLine.headers().location).toContain("openExternalBrowser=1");
 
     // Neither a link-preview fetch nor the shop's own visit counts as opened
     await phone.request.get(url);
