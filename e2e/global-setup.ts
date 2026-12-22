@@ -19,7 +19,7 @@ export default async function globalSetup() {
   loadEnv();
   const secret = requireEnv("BETTER_AUTH_SECRET");
   const baseUrl = new URL(
-    process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
+    process.env.BETTER_AUTH_URL ?? "http://localhost:3030",
   );
 
   // Leftovers from an interrupted earlier run

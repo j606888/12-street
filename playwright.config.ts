@@ -16,7 +16,7 @@ export default defineConfig({
   globalSetup: "./e2e/global-setup.ts",
   globalTeardown: "./e2e/global-teardown.ts",
   use: {
-    baseURL: "http://localhost:3000",
+    baseURL: "http://localhost:3030",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
@@ -34,7 +34,7 @@ export default defineConfig({
   ],
   webServer: {
     command: "pnpm dev",
-    url: "http://localhost:3000",
+    url: "http://localhost:3030",
     reuseExistingServer: true,
     timeout: 120_000,
   },
