@@ -67,7 +67,7 @@ export async function tagsByUser(
 }
 
 /** Escapes LIKE wildcards so customer input matches literally. */
-function likeTerm(q: string) {
+export function likeTerm(q: string) {
   return `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 

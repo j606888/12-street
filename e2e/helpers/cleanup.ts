@@ -69,8 +69,8 @@ async function deletePrefix(r2: S3Client, bucket: string, prefix: string) {
 /**
  * Removes only what the e2e run created: orders tracked by draft token / id /
  * "[E2E]" contact name, their R2 objects, lookup_failures for their order
- * numbers (plus the fixed nonexistent number), "[E2E]" member tags, and the
- * test admin user.
+ * numbers (plus the fixed nonexistent number), "[E2E]" member tags, "[E2E]"
+ * ID photo shares, and the test admin user.
  */
 export async function cleanupE2eData(opts: { includeAdminUser: boolean }) {
   const tracked = readTracked();
@@ -95,6 +95,16 @@ export async function cleanupE2eData(opts: { includeAdminUser: boolean }) {
       objects += await deletePrefix(r2, bucket, `photos/${o.id}/`);
       objects += await deletePrefix(r2, bucket, `transfer-proofs/${o.id}/`);
     }
+
+    const shares = await pool.query<{ id: string }>(
+      `select id from id_shares where left(customer_name, ${TEST_PREFIX.length}) = $1`,
+      [TEST_PREFIX],
+    );
+    for (const s of shares.rows)
+      objects += await deletePrefix(r2, bucket, `id-photos/${s.id}/`);
+    await pool.query(`delete from id_shares where id = any($1::uuid[])`, [
+      shares.rows.map((s) => s.id),
+    ]);
 
     const nos = [
       ...rows.flatMap((o) => (o.order_no ? [o.order_no] : [])),

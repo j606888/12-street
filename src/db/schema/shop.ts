@@ -253,6 +253,49 @@ export const lookupFailures = pgTable(
   (t) => [index("lookup_failures_order_no_idx").on(t.orderNo, t.createdAt)],
 );
 
+// ---- ID photo links (證件照分享) ----
+
+// Finished ID photos the shop hands to a customer through /p/<token>. Unlike
+// order photos these never expire on their own: past `keepUntil` the admin list
+// only says they can be deleted.
+export const idShares = pgTable(
+  "id_shares",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    token: text("token").notNull().unique(), // in the customer's URL
+    customerName: text("customer_name").notNull(),
+    customerPhone: text("customer_phone"), // shop-only, never shown on /p
+    keepMonths: integer("keep_months").notNull(),
+    // Taipei calendar date the customer is promised, counted from the creation day
+    keepUntil: date("keep_until", { mode: "string" }).notNull(),
+    // First 我同意; the page asks again on every visit
+    consentedAt: timestamp("consented_at", { withTimezone: true }),
+    lastOpenedAt: timestamp("last_opened_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [index("id_shares_created_idx").on(t.createdAt)],
+);
+
+// Only photos that did reach R2 get a row
+export const idSharePhotos = pgTable(
+  "id_share_photos",
+  {
+    id: uuid("id").primaryKey(),
+    shareId: uuid("share_id")
+      .notNull()
+      .references(() => idShares.id, { onDelete: "cascade" }),
+    r2Key: text("r2_key").notNull().unique(),
+    fileName: text("file_name").notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    size: text("size").notNull(), // code from ID_PHOTO_SIZES
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("id_share_photos_share_idx").on(t.shareId)],
+);
+
 // ---- Shop calendar (營業日) ----
 
 // Days that differ from the default week (Sat/Sun closed), set on

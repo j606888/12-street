@@ -3,6 +3,8 @@
 export const btn = {
   primary:
     "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-ink px-3.5 text-[13px] font-medium whitespace-nowrap text-white hover:bg-ink-2 disabled:opacity-50",
+  /** The page's one main action (blue) */
+  main: "inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-accent px-4 text-sm font-semibold whitespace-nowrap text-white hover:bg-accent-dark disabled:opacity-50",
   secondary:
     "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-admin-field bg-white px-3 text-[13px] font-medium whitespace-nowrap text-ink hover:bg-admin-hover disabled:opacity-50",
   accent:

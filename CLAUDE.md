@@ -2,7 +2,7 @@
 
 # 線上洗照片系統
 
-客人上傳照片（HEIC 等在瀏覽器轉成 JPG）、選沖印尺寸／張數／周邊商品後下單（`/order` 要 LINE 登入；訪客只能從另外給的 `/guest` 網址下單，網站上不放入口；沒有首頁，`/` 直接轉到 `/order`）；店家在 `/admin` 管理訂單、會員、照片。
+客人上傳照片（HEIC 等在瀏覽器轉成 JPG）、選沖印尺寸／張數／周邊商品後下單（`/order` 要 LINE 登入；訪客只能從另外給的 `/guest` 網址下單，網站上不放入口；沒有首頁，`/` 直接轉到 `/order`）；店家在 `/admin` 管理訂單、會員、照片，也可以上傳拍好的證件照，產生網址和 QR code 給客人下載（設計稿：https://claude.ai/artifact/Q4bKTTPpPyQdH4RY7oedN7）。
 需求來源是已報價的提案（NT$18,000）：**超出提案範圍的功能，先問再做。**
 業主提供的價目、證件照、付款資訊整理在 `docs/owner-pricing.md`（含尚待確認的項目）。
 
@@ -60,5 +60,6 @@ pnpm db:seed             # 尺寸、價格、周邊商品、管理員
 - App 連 DB 用最小權限的 `photo_app` 角色；DDL／migration 用 `photo_migrator`；master 帳號不進 app
 - 連 RDS 一定要 SSL（`sslmode=verify-full`）
 - 機密只放 `.env.local`／Vercel env，新增 env 時同步更新 `.env.example`
-- 照片 1 個月後由 cron（`/api/cron/cleanup`）刪除，所有照片都要有 `expiresAt`
+- 訂單照片 1 個月後由 cron（`/api/cron/cleanup`）刪除，所有訂單照片都要有 `expiresAt`
+- 證件照分享（`/admin/id-photos` → 客人頁 `/p/<token>`）的照片**不會自動刪**：過了保證保存日只在列表提醒，由店家按刪除。檔案放 `id-photos/<分享>/`，不可以放 `photos/`（lifecycle 35 天會刪掉）。客人每次打開都要按「我同意」，按之前頁面不可以送出照片網址；後台只記客人最後打開的時間（由頁面的 script 回報，LINE 抓預覽和店家自己打開都不算）
 - 轉帳截圖在送出 30 天後由同一個 cron 刪除；R2 CORS／lifecycle 和 cron 設定見 `docs/r2-setup.md`

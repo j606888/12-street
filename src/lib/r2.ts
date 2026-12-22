@@ -40,6 +40,14 @@ export function withThumbs(r2Keys: string[]) {
   return [...r2Keys, ...r2Keys.map(thumbKeyFor)];
 }
 
+/**
+ * 證件照 handed out through /p/<token>. Must stay outside `photos/`: the bucket's
+ * lifecycle rule deletes everything there after 35 days.
+ */
+export function idSharePrefix(shareId: string) {
+  return `id-photos/${shareId}/`;
+}
+
 export function transferProofKey(
   orderId: string,
   fileId: string,
@@ -61,10 +69,27 @@ export function presignPut(key: string, contentType: string) {
   );
 }
 
-export function presignGet(key: string) {
-  return getSignedUrl(r2, new GetObjectCommand({ Bucket: bucket, Key: key }), {
-    expiresIn: DOWNLOAD_URL_TTL,
-  });
+/** With `downloadAs` the browser saves the file under that name instead of showing it. */
+export function presignGet(key: string, downloadAs?: string) {
+  return getSignedUrl(
+    r2,
+    new GetObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      ResponseContentDisposition:
+        downloadAs &&
+        `attachment; filename="photo.jpg"; filename*=UTF-8''${encodeRfc5987(downloadAs)}`,
+    }),
+    { expiresIn: DOWNLOAD_URL_TTL },
+  );
+}
+
+/** encodeURIComponent plus the characters RFC 5987 doesn't allow bare. */
+function encodeRfc5987(s: string) {
+  return encodeURIComponent(s).replace(
+    /['()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
 }
 
 /** Returns the object's size in bytes, or null if it doesn't exist. */

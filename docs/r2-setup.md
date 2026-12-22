@@ -44,6 +44,7 @@ Settings → Object lifecycle rules → Add rule：
 | `photos-backstop` | `photos/` | Delete objects after **35** days |
 | `transfer-proofs-backstop` | `transfer-proofs/` | Delete objects after **60** days |
 
+- 證件照分享的檔案在 `id-photos/`，**不要**替這個 prefix（或整個 bucket）加刪除規則：這些照片要留到店家自己按刪除
 - 轉帳截圖是訂單送出**之後**才在訂單頁上傳的，cron 從「訂單送出時間」起算 30 天；備援給 60 天，也順便清掉客人上傳了卻沒按送出的截圖
 - 被 lifecycle 刪掉、但 DB 還標記為已上傳的照片，後台 ZIP 下載會失敗；這只會發生在 cron 沒在跑的時候，看到時請先檢查 cron
 
