@@ -27,6 +27,7 @@ import {
   type IdPhotoSize,
 } from "@/lib/id-photos";
 import type { DayKey } from "@/lib/shop-days";
+import { stripPhotoDates } from "./strip-photo-dates";
 import { btn, field } from "./ui";
 
 export type ShareFormInitial = {
@@ -133,8 +134,9 @@ function Form({ initial, from }: { initial?: ShareFormInitial; from: DayKey }) {
 
   async function read(key: string, file: File) {
     try {
-      const jpeg = await toJpeg(file, await sniffPhoto(file));
-      if ("error" in jpeg) return patch(key, { error: jpeg.error });
+      const converted = await toJpeg(file, await sniffPhoto(file));
+      if ("error" in converted) return patch(key, { error: converted.error });
+      const jpeg = await stripPhotoDates(converted);
       const thumb = await makeThumbnail(jpeg);
       if (!thumb) return patch(key, { error: "讀不出照片內容，請換一張。" });
       patch(key, {
